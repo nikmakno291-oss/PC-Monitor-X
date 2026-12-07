@@ -3,6 +3,7 @@ import io
 import json
 import platform
 import subprocess
+import time
 
 
 def _run(command, timeout=5):
@@ -58,7 +59,13 @@ def _windows_gpu_usage():
     return None
 
 
+_gpu_cache = {"time": 0.0, "value": None}
+
+
 def get_gpu_info():
+    now = time.monotonic()
+    if _gpu_cache["value"] is not None and now - _gpu_cache["time"] < 4:
+        return dict(_gpu_cache["value"])
     empty = {
         "name": "Не удалось определить видеокарту",
         "usage": None,
@@ -70,7 +77,8 @@ def get_gpu_info():
         return empty
     metrics = _nvidia_metrics()
     if metrics:
-        return metrics
+        _gpu_cache.update({"time": now, "value": metrics})
+        return dict(metrics)
 
     name = empty["name"]
     script = (
@@ -88,10 +96,12 @@ def get_gpu_info():
         pass
 
     usage = _windows_gpu_usage()
-    return {
+    result = {
         "name": name,
         "usage": usage,
         "temperature": None,
         "memory_used": None,
         "memory_total": None,
     }
+    _gpu_cache.update({"time": now, "value": result})
+    return dict(result)
