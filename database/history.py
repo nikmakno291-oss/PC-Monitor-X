@@ -1,8 +1,16 @@
+import os
 import sqlite3
+import sys
 from pathlib import Path
 from datetime import datetime
 
-DB_PATH = Path(__file__).resolve().parent / "monitor_history.db"
+if getattr(sys, "frozen", False):
+    # Keep user data outside the temporary PyInstaller extraction directory.
+    data_root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    DB_PATH = data_root / "PC Monitor X" / "monitor_history.db"
+else:
+    DB_PATH = Path(__file__).resolve().parent / "monitor_history.db"
+
 
 def initialize():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -18,6 +26,7 @@ def initialize():
         """)
         connection.commit()
 
+
 def save_metrics(cpu, ram, disk):
     with sqlite3.connect(DB_PATH) as connection:
         connection.execute(
@@ -25,6 +34,7 @@ def save_metrics(cpu, ram, disk):
             (datetime.now().isoformat(timespec="seconds"), float(cpu), float(ram), float(disk))
         )
         connection.commit()
+
 
 def get_recent_metrics(limit=120):
     with sqlite3.connect(DB_PATH) as connection:
