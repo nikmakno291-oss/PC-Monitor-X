@@ -7,7 +7,7 @@ from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QMainWindow, QProgressBar, QPushButton, QStackedWidget, QGraphicsOpacityEffect,
+    QMainWindow, QProgressBar, QPushButton, QStackedWidget,
     QVBoxLayout, QWidget, QScrollArea
 )
 
@@ -151,6 +151,9 @@ class PCMonitor(QMainWindow):
         self.resize(1180, 780)
         self.setMinimumSize(900, 650)
         self.tick = 0
+        self.cached_disks = get_disks_info()
+        self.cached_gpu = get_gpu_info()
+        self.cached_system = get_system_info()
         self.cpu_history, self.ram_history, self.disk_history = [], [], []
         self.last_disk_info = []
         self.disk_widgets = {}
@@ -183,7 +186,7 @@ class PCMonitor(QMainWindow):
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
         side.addWidget(self.status_label)
-        version = QLabel("VERSION 1.3.0  •  BUILD 004")
+        version = QLabel("VERSION 1.4.0  •  BUILD 005")
         version.setObjectName("muted")
         side.addWidget(version)
 
@@ -191,20 +194,12 @@ class PCMonitor(QMainWindow):
         self.pages.addWidget(self.create_overview())
         self.pages.addWidget(self.create_disks_page())
         self.pages.addWidget(self.create_system_page())
-        self.page_opacity = QGraphicsOpacityEffect(self.pages)
-        self.page_opacity.setOpacity(1.0)
-        self.pages.setGraphicsEffect(self.page_opacity)
-        self.page_animation = QPropertyAnimation(self.page_opacity, b"opacity", self)
-        self.page_animation.setDuration(180)
-        self.page_animation.setStartValue(0.72)
-        self.page_animation.setEndValue(1.0)
-        self.page_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         outer.addWidget(sidebar)
         outer.addWidget(self.pages, 1)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(1000)
+        self.timer.start(2500)
         self.refresh()
 
     def nav_button(self, text, index, icon_name):
@@ -223,8 +218,8 @@ class PCMonitor(QMainWindow):
         if self.pages.currentIndex() == index:
             return
         self.pages.setCurrentIndex(index)
-        self.page_animation.stop()
-        self.page_animation.start()
+        if index == 1:
+            self.refresh_disks(self.cached_disks)
 
     def page_header(self, title, subtitle):
         box = QVBoxLayout()
@@ -366,10 +361,14 @@ class PCMonitor(QMainWindow):
         try:
             cpu = get_cpu_info()
             ram = get_ram_info()
-            disks = get_disks_info()
             network = get_network_info()
-            gpu = get_gpu_info()
-            system = get_system_info()
+            if self.tick % 4 == 0:
+                self.cached_disks = get_disks_info()
+            disks = self.cached_disks
+            if self.tick % 12 == 0:
+                self.cached_gpu = get_gpu_info()
+            gpu = self.cached_gpu
+            system = self.cached_system
 
             cpu_value = float(cpu["usage"])
             ram_value = float(ram["percent"])
@@ -435,7 +434,7 @@ class PCMonitor(QMainWindow):
                 f"Оперативная память: {fmt_bytes(ram['total'])}"
             )
             self.clock.setText(datetime.now().strftime("%H:%M:%S"))
-            if self.pages.currentIndex() == 1 and self.tick % 5 == 0:
+            if self.pages.currentIndex() == 1 and self.tick % 4 == 0:
                 self.refresh_disks(disks)
             self.tick += 1
             if self.tick % 5 == 0:
