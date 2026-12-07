@@ -2,11 +2,12 @@ import sys
 from datetime import datetime
 
 import psutil
-from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtCore import Qt, QTimer, QPointF, QPropertyAnimation, QEasingCurve
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QMainWindow, QProgressBar, QPushButton, QStackedWidget,
+    QMainWindow, QProgressBar, QPushButton, QStackedWidget, QGraphicsOpacityEffect,
     QVBoxLayout, QWidget, QScrollArea
 )
 
@@ -29,12 +30,47 @@ QLabel#pageTitle { color: #f1f6ff; font-size: 26px; font-weight: 750; }
 QLabel#muted { color: #8da2bf; font-size: 12px; }
 QLabel#metricValue { color: #62b3ff; font-size: 29px; font-weight: 750; }
 QLabel#section { color: #dce8fb; font-size: 14px; font-weight: 700; }
-QPushButton#nav { background: transparent; color: #9eb1cc; border: 0; border-radius: 9px; padding: 12px; text-align: left; font-size: 13px; }
-QPushButton#nav:hover, QPushButton#nav[selected="true"] { background: #172944; color: #ffffff; }
+QPushButton#nav { background: transparent; color: #9eb1cc; border: 0; border-radius: 9px; padding: 11px 12px; text-align: left; font-size: 13px; }
+QPushButton#nav:hover { background: #14243a; color: #ffffff; }
+QPushButton#nav:checked { background: #193252; color: #ffffff; border-left: 3px solid #55aaff; }
 QProgressBar { background: #202e43; border: 0; border-radius: 4px; height: 7px; }
 QProgressBar::chunk { background: #389cff; border-radius: 4px; }
 QScrollArea { border: 0; background: transparent; }
 """
+
+
+def make_nav_icon(kind, color="#8faed3"):
+    pixmap = QPixmap(24, 24)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), 1.8)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    if kind == "overview":
+        painter.drawRoundedRect(3, 3, 8, 8, 2, 2)
+        painter.drawRoundedRect(13, 3, 8, 8, 2, 2)
+        painter.drawRoundedRect(3, 13, 8, 8, 2, 2)
+        painter.drawRoundedRect(13, 13, 8, 8, 2, 2)
+    elif kind == "disks":
+        painter.drawRoundedRect(3, 4, 18, 6, 2, 2)
+        painter.drawRoundedRect(3, 14, 18, 6, 2, 2)
+        painter.drawEllipse(16, 6, 2, 2)
+        painter.drawEllipse(16, 16, 2, 2)
+    else:
+        painter.drawEllipse(4, 4, 16, 16)
+        painter.drawEllipse(9, 9, 6, 6)
+        for angle in range(0, 360, 45):
+            painter.save()
+            painter.translate(12, 12)
+            painter.rotate(angle)
+            painter.drawLine(0, -9, 0, -11)
+            painter.restore()
+    painter.end()
+    return QIcon(pixmap)
+
 
 def fmt_bytes(value):
     value = float(value)
@@ -117,6 +153,7 @@ class PCMonitor(QMainWindow):
         self.tick = 0
         self.cpu_history, self.ram_history, self.disk_history = [], [], []
         self.last_disk_info = []
+        self.disk_widgets = {}
         self.previous_disk_io = psutil.disk_io_counters()
         self.previous_disk_io_time = datetime.now()
         initialize()
@@ -137,9 +174,11 @@ class PCMonitor(QMainWindow):
         brand.setObjectName("brand")
         side.addWidget(brand)
         side.addSpacing(22)
-        side.addWidget(self.nav_button("▦   Обзор", 0))
-        side.addWidget(self.nav_button("▤   Диски", 1))
-        side.addWidget(self.nav_button("⚙   Система", 2))
+        self.nav_buttons = []
+        side.addWidget(self.nav_button("Обзор", 0, "overview"))
+        side.addWidget(self.nav_button("Диски", 1, "disks"))
+        side.addWidget(self.nav_button("Система", 2, "system"))
+        self.nav_buttons[0].setChecked(True)
         side.addStretch()
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
@@ -152,6 +191,14 @@ class PCMonitor(QMainWindow):
         self.pages.addWidget(self.create_overview())
         self.pages.addWidget(self.create_disks_page())
         self.pages.addWidget(self.create_system_page())
+        self.page_opacity = QGraphicsOpacityEffect(self.pages)
+        self.page_opacity.setOpacity(1.0)
+        self.pages.setGraphicsEffect(self.page_opacity)
+        self.page_animation = QPropertyAnimation(self.page_opacity, b"opacity", self)
+        self.page_animation.setDuration(180)
+        self.page_animation.setStartValue(0.72)
+        self.page_animation.setEndValue(1.0)
+        self.page_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         outer.addWidget(sidebar)
         outer.addWidget(self.pages, 1)
 
@@ -160,11 +207,24 @@ class PCMonitor(QMainWindow):
         self.timer.start(1000)
         self.refresh()
 
-    def nav_button(self, text, index):
+    def nav_button(self, text, index, icon_name):
         button = QPushButton(text)
         button.setObjectName("nav")
-        button.clicked.connect(lambda checked=False, i=index: self.pages.setCurrentIndex(i))
+        button.setCheckable(True)
+        button.setAutoExclusive(True)
+        button.setIcon(make_nav_icon(icon_name))
+        button.setIconSize(QPointF(20, 20).toSize())
+        button.setMinimumHeight(43)
+        button.clicked.connect(lambda checked=False, i=index: self.change_page(i))
+        self.nav_buttons.append(button)
         return button
+
+    def change_page(self, index):
+        if self.pages.currentIndex() == index:
+            return
+        self.pages.setCurrentIndex(index)
+        self.page_animation.stop()
+        self.page_animation.start()
 
     def page_header(self, title, subtitle):
         box = QVBoxLayout()
@@ -264,35 +324,43 @@ class PCMonitor(QMainWindow):
 
     def refresh_disks(self, disks):
         self.last_disk_info = disks
-        while self.disks_content.count():
-            item = self.disks_content.takeAt(0)
-            widget = item.widget()
-            if widget:
-                widget.deleteLater()
-        if not disks:
-            label = QLabel("Подключённые диски не обнаружены.")
-            label.setObjectName("muted")
-            self.disks_content.addWidget(label)
-            return
+        keys = [disk["mountpoint"] for disk in disks]
+        if set(keys) != set(self.disk_widgets):
+            while self.disks_content.count():
+                item = self.disks_content.takeAt(0)
+                widget = item.widget()
+                if widget:
+                    widget.deleteLater()
+            self.disk_widgets.clear()
+            if not disks:
+                label = QLabel("Подключённые диски не обнаружены.")
+                label.setObjectName("muted")
+                self.disks_content.addWidget(label)
+                return
+            for disk in disks:
+                card = QFrame()
+                card.setObjectName("panel")
+                row = QVBoxLayout(card)
+                title = QLabel()
+                title.setObjectName("section")
+                detail = QLabel()
+                detail.setObjectName("muted")
+                bar = QProgressBar()
+                bar.setRange(0, 100)
+                bar.setTextVisible(False)
+                row.addWidget(title)
+                row.addWidget(detail)
+                row.addWidget(bar)
+                self.disks_content.addWidget(card)
+                self.disk_widgets[disk["mountpoint"]] = (title, detail, bar)
         for disk in disks:
-            card = QFrame()
-            card.setObjectName("panel")
-            row = QVBoxLayout(card)
-            title = QLabel(f"{disk['device']}   •   {disk['mountpoint']}")
-            title.setObjectName("section")
-            detail = QLabel(
+            title, detail, bar = self.disk_widgets[disk["mountpoint"]]
+            title.setText(f"{disk['device']}   •   {disk['mountpoint']}")
+            detail.setText(
                 f"{disk['fstype']}    •    Занято {fmt_bytes(disk['used'])} из {fmt_bytes(disk['total'])}"
                 f"    •    Свободно {fmt_bytes(disk['free'])}"
             )
-            detail.setObjectName("muted")
-            bar = QProgressBar()
-            bar.setRange(0, 100)
             bar.setValue(int(disk["percent"]))
-            bar.setTextVisible(False)
-            row.addWidget(title)
-            row.addWidget(detail)
-            row.addWidget(bar)
-            self.disks_content.addWidget(card)
 
     def refresh(self):
         try:
