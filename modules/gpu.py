@@ -41,7 +41,7 @@ def _windows_gpu_usage():
     if platform.system() != "Windows":
         return None
     script = (
-        "try { $samples = (Get-Counter '\\\GPU Engine(*)\\Utilization Percentage' "
+        "try { $samples = (Get-Counter '\\GPU Engine(*)\\Utilization Percentage' "
         "-ErrorAction Stop).CounterSamples; "
         "$values = @($samples | Where-Object {$_.CookedValue -ge 0} | "
         "ForEach-Object {[double]$_.CookedValue}); "
