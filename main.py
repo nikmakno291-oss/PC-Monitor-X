@@ -2,7 +2,7 @@ import sys
 from datetime import datetime
 
 import psutil
-from PySide6.QtCore import Qt, QTimer, QPointF, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QTimer, QPointF, QSize, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -213,7 +213,7 @@ class PCMonitor(QMainWindow):
         button.setCheckable(True)
         button.setAutoExclusive(True)
         button.setIcon(make_nav_icon(icon_name))
-        button.setIconSize(QPointF(20, 20).toSize())
+        button.setIconSize(QSize(20, 20))
         button.setMinimumHeight(43)
         button.clicked.connect(lambda checked=False, i=index: self.change_page(i))
         self.nav_buttons.append(button)
