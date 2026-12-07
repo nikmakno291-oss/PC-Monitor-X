@@ -12,7 +12,7 @@ _temperature_cache = {"value": None, "time": 0.0, "checked": False}
 def _windows_cpu_temperature():
     """Best-effort ACPI temperature; many PCs do not expose a useful CPU sensor."""
     now = time.monotonic()
-    if _temperature_cache["checked"] and now - _temperature_cache["time"] < 5:
+    if _temperature_cache["checked"] and now - _temperature_cache["time"] < 30:
         return _temperature_cache["value"]
     _temperature_cache.update({"time": now, "checked": True})
     if platform.system() != "Windows":
