@@ -144,7 +144,7 @@ class PCMonitor(QMainWindow):
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
         side.addWidget(self.status_label)
-        version = QLabel("VERSION 1.1.0  •  BUILD 002")
+        version = QLabel("VERSION 1.2.0  •  BUILD 003")
         version.setObjectName("muted")
         side.addWidget(version)
 
@@ -220,7 +220,7 @@ class PCMonitor(QMainWindow):
         self.gpu_label.setObjectName("muted")
         self.cpu_label = QLabel("Процессор: определение…")
         self.cpu_label.setObjectName("muted")
-        self.cpu_temp_label = QLabel("Температура CPU: проверка датчика…")
+        self.cpu_temp_label = QLabel("Температура CPU (если датчик доступен): проверка…")
         self.cpu_temp_label.setObjectName("muted")
         self.gpu_metrics_label = QLabel("GPU: проверка датчиков…")
         self.gpu_metrics_label.setObjectName("muted")
