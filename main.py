@@ -160,9 +160,11 @@ class MetricsWorker(QThread):
 
     def run(self):
         try:
-            self.collect()\n        except Exception as error:
+            self.collect()
+        except Exception as error:
             self.failed.emit(str(error))
-\n    def collect(self):
+
+    def collect(self):
         cpu = get_cpu_info()
         ram = get_ram_info()
         network = get_network_info()
