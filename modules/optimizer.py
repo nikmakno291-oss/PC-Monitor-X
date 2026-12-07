@@ -80,7 +80,10 @@ class Task(QThread):
 
 
 def clean_user_temp():
-    temp_path = Path(os.environ.get("TEMP", ""))
+    temp_value = os.environ.get("TEMP")
+    if not temp_value:
+        return {"deleted": 0, "bytes": 0, "skipped": 0}
+    temp_path = Path(temp_value)
     if not temp_path.is_dir():
         return {"deleted": 0, "bytes": 0, "skipped": 0}
     cutoff = time.time() - 7 * 24 * 60 * 60
@@ -142,7 +145,14 @@ class OptimizerPage(QWidget):
             QHeaderView::section { background:#16253a; color:#9eb1cc; padding:7px; border:0; }
         """)
         root = QVBoxLayout(self)
-        root.setSpacing(12)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        body = QVBoxLayout(content)
+        body.setSpacing(12)
+        scroll.setWidget(content)
+        body.addWidget(scroll)
         title = QLabel("Оптимизация системы")
         title.setStyleSheet("color:#f1f6ff;font-size:26px;font-weight:750;")
         subtitle = QLabel("Безопасное обслуживание Windows: очистка, программы и крупные файлы.")
@@ -203,7 +213,7 @@ class OptimizerPage(QWidget):
         self.status = QLabel("Готово. Сначала можно проверить список программ и крупных файлов.")
         self.status.setObjectName("muted")
         root.addWidget(self.status)
-        root.addStretch()
+        body.addStretch()
 
     def heading(self, text):
         label = QLabel(text)
