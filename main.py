@@ -2,7 +2,7 @@ import sys
 from datetime import datetime
 
 import psutil
-from PySide6.QtCore import Qt, QTimer, QPointF, QSize, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QTimer, QPointF, QSize, QPropertyAnimation, QEasingCurve, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -146,6 +146,44 @@ class MetricCard(QFrame):
         self.chart.set_values(history or [])
 
 
+class MetricsWorker(QThread):
+    completed = Signal(object)
+
+    def __init__(self, tick, cached_disks, cached_gpu, previous_io, previous_io_time, parent=None):
+        super().__init__(parent)
+        self.tick = tick
+        self.cached_disks = cached_disks
+        self.cached_gpu = cached_gpu
+        self.previous_io = previous_io
+        self.previous_io_time = previous_io_time
+
+    def run(self):
+        cpu = get_cpu_info()
+        ram = get_ram_info()
+        network = get_network_info()
+        disks = get_disks_info() if self.tick % 4 == 0 else self.cached_disks
+        gpu = get_gpu_info() if self.tick % 12 == 0 else self.cached_gpu
+        current_io = psutil.disk_io_counters()
+        now = datetime.now()
+        elapsed = max((now - self.previous_io_time).total_seconds(), 0.001)
+        read_rate = write_rate = 0.0
+        if current_io and self.previous_io:
+            read_rate = max(0, current_io.read_bytes - self.previous_io.read_bytes) / elapsed
+            write_rate = max(0, current_io.write_bytes - self.previous_io.write_bytes) / elapsed
+        system_disk = next((d for d in disks if d["mountpoint"].upper().startswith("C:")), None)
+        if system_disk is None and disks:
+            system_disk = disks[0]
+        disk_percent = float(system_disk["percent"]) if system_disk else 0.0
+        if self.tick % 5 == 0:
+            save_metrics(float(cpu["usage"]), float(ram["percent"]), disk_percent)
+        self.completed.emit({
+            "cpu": cpu, "ram": ram, "network": network, "disks": disks,
+            "gpu": gpu, "current_io": current_io, "now": now,
+            "read_rate": read_rate, "write_rate": write_rate,
+            "disk_percent": disk_percent
+        })
+
+
 class PCMonitor(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -153,8 +191,9 @@ class PCMonitor(QMainWindow):
         self.resize(1180, 780)
         self.setMinimumSize(900, 650)
         self.tick = 0
-        self.cached_disks = get_disks_info()
-        self.cached_gpu = get_gpu_info()
+        self.cached_disks = []
+        self.cached_gpu = {"name": "Определение…", "usage": None, "temperature": None, "memory_used": None, "memory_total": None}
+        self.metrics_worker = None
         self.cached_system = get_system_info()
         self.cpu_history, self.ram_history, self.disk_history = [], [], []
         self.last_disk_info = []
@@ -364,49 +403,44 @@ class PCMonitor(QMainWindow):
             bar.setValue(int(disk["percent"]))
 
     def refresh(self):
+        if self.metrics_worker is not None and self.metrics_worker.isRunning():
+            return
+        self.metrics_worker = MetricsWorker(
+            self.tick, self.cached_disks, self.cached_gpu,
+            self.previous_disk_io, self.previous_disk_io_time, self
+        )
+        self.metrics_worker.completed.connect(self.apply_metrics)
+        self.metrics_worker.finished.connect(self.metrics_worker_finished)
+        self.metrics_worker.start()
+
+    def metrics_worker_finished(self):
+        self.metrics_worker = None
+
+    def apply_metrics(self, data):
         try:
-            cpu = get_cpu_info()
-            ram = get_ram_info()
-            network = get_network_info()
-            if self.tick % 4 == 0:
-                self.cached_disks = get_disks_info()
-            disks = self.cached_disks
-            if self.tick % 12 == 0:
-                self.cached_gpu = get_gpu_info()
-            gpu = self.cached_gpu
-            system = self.cached_system
-
-            cpu_value = float(cpu["usage"])
-            ram_value = float(ram["percent"])
-            system_disk = next((d for d in disks if d["mountpoint"].upper().startswith("C:")), None)
-            if system_disk is None and disks:
-                system_disk = disks[0]
-            disk_percent = float(system_disk["percent"]) if system_disk else 0.0
-
-            self.cpu_history.append(cpu_value)
-            self.ram_history.append(ram_value)
-            self.disk_history.append(disk_percent)
-            self.cpu_history = self.cpu_history[-50:]
-            self.ram_history = self.ram_history[-50:]
-            self.disk_history = self.disk_history[-50:]
-
+            cpu, ram = data["cpu"], data["ram"]
+            network = data["network"]
+            self.cached_disks, self.cached_gpu = data["disks"], data["gpu"]
+            gpu, system = self.cached_gpu, self.cached_system
+            system_disk = next((d for d in self.cached_disks if d["mountpoint"].upper().startswith("C:")), None)
+            if system_disk is None and self.cached_disks:
+                system_disk = self.cached_disks[0]
+            cpu_value, ram_value = float(cpu["usage"]), float(ram["percent"])
+            disk_percent = data["disk_percent"]
+            self.cpu_history = (self.cpu_history + [cpu_value])[-50:]
+            self.ram_history = (self.ram_history + [ram_value])[-50:]
+            self.disk_history = (self.disk_history + [disk_percent])[-50:]
             self.cpu_card.update_metric(f"{cpu_value:.1f}%", f"{cpu['cores']} ядра • {cpu['threads']} потока", cpu_value, self.cpu_history)
             self.ram_card.update_metric(f"{ram_value:.1f}%", f"{fmt_bytes(ram['used'])} из {fmt_bytes(ram['total'])}", ram_value, self.ram_history)
             disk_detail = f"Свободно {fmt_bytes(system_disk['free'])}" if system_disk else "Диск не найден"
             self.disk_card.update_metric(f"{disk_percent:.1f}%", disk_detail, disk_percent, self.disk_history)
-
             self.network_value.setText(f"↓ {fmt_bytes(network['download'])}/s       ↑ {fmt_bytes(network['upload'])}/s")
             self.network_total.setText(f"Всего получено: {fmt_bytes(network['received_total'])}    •    Всего отправлено: {fmt_bytes(network['sent_total'])}")
             self.cpu_label.setText(f"Процессор: {system['processor']}")
             self.gpu_label.setText(f"Видеокарта: {gpu['name']}")
-
             cpu_temp = cpu.get("temperature")
-            self.cpu_temp_label.setText(
-                f"Температура CPU: {cpu_temp:.1f} °C" if cpu_temp is not None
-                else "Температура CPU: датчик недоступен в этой системе"
-            )
-            gpu_usage = gpu.get("usage")
-            gpu_temp = gpu.get("temperature")
+            self.cpu_temp_label.setText(f"Температура CPU: {cpu_temp:.1f} °C" if cpu_temp is not None else "Температура CPU: датчик недоступен в этой системе")
+            gpu_usage, gpu_temp = gpu.get("usage"), gpu.get("temperature")
             gpu_parts = [
                 f"загрузка {gpu_usage:.1f}%" if gpu_usage is not None else "загрузка недоступна",
                 f"температура {gpu_temp:.1f} °C" if gpu_temp is not None else "температура недоступна",
@@ -414,21 +448,8 @@ class PCMonitor(QMainWindow):
             if gpu.get("memory_used") is not None and gpu.get("memory_total") is not None:
                 gpu_parts.append(f"память {gpu['memory_used']:.0f}/{gpu['memory_total']:.0f} MiB")
             self.gpu_metrics_label.setText("GPU: " + "  •  ".join(gpu_parts))
-
-            current_io = psutil.disk_io_counters()
-            now = datetime.now()
-            elapsed = max((now - self.previous_disk_io_time).total_seconds(), 0.001)
-            if current_io and self.previous_disk_io:
-                read_rate = (current_io.read_bytes - self.previous_disk_io.read_bytes) / elapsed
-                write_rate = (current_io.write_bytes - self.previous_disk_io.write_bytes) / elapsed
-                self.disk_io_label.setText(
-                    f"Диски: чтение {fmt_bytes(max(0, read_rate))}/s  •  запись {fmt_bytes(max(0, write_rate))}/s"
-                )
-            else:
-                self.disk_io_label.setText("Диски: скорость чтения/записи недоступна")
-            self.previous_disk_io = current_io
-            self.previous_disk_io_time = now
-
+            self.disk_io_label.setText(f"Диски: чтение {fmt_bytes(data['read_rate'])}/s  •  запись {fmt_bytes(data['write_rate'])}/s")
+            self.previous_disk_io, self.previous_disk_io_time = data["current_io"], data["now"]
             self.system_text.setText(
                 f"Имя компьютера: {system['computer']}\n\n"
                 f"Операционная система: {system['os']}\n\n"
@@ -441,15 +462,11 @@ class PCMonitor(QMainWindow):
             )
             self.clock.setText(datetime.now().strftime("%H:%M:%S"))
             if self.pages.currentIndex() == 1 and self.tick % 4 == 0:
-                self.refresh_disks(disks)
+                self.refresh_disks(self.cached_disks)
             self.tick += 1
-            if self.tick % 5 == 0:
-                save_metrics(cpu_value, ram_value, disk_percent)
         except Exception as error:
             self.status_label.setText("●  ОШИБКА ОБНОВЛЕНИЯ")
-            self.status_label.setStyleSheet("color:#ff7777;font-size:11px;font-weight:700;")
             self.network_total.setText(f"Не удалось обновить показатели: {error}")
-
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
