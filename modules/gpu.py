@@ -64,7 +64,7 @@ _gpu_cache = {"time": 0.0, "value": None}
 
 def get_gpu_info():
     now = time.monotonic()
-    if _gpu_cache["value"] is not None and now - _gpu_cache["time"] < 4:
+    if now - _gpu_cache["time"] < 30 and _gpu_cache["time"] > 0:
         return dict(_gpu_cache["value"])
     empty = {
         "name": "Не удалось определить видеокарту",
@@ -74,7 +74,8 @@ def get_gpu_info():
         "memory_total": None,
     }
     if platform.system() != "Windows":
-        return empty
+        _gpu_cache.update({"time": now, "value": empty})
+        return dict(empty)
     metrics = _nvidia_metrics()
     if metrics:
         _gpu_cache.update({"time": now, "value": metrics})
