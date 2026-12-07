@@ -1,12 +1,20 @@
 import platform
 import subprocess
 import json
+import time
 
 import psutil
 
 
+_temperature_cache = {"value": None, "time": 0.0, "checked": False}
+
+
 def _windows_cpu_temperature():
     """Best-effort ACPI temperature; many PCs do not expose a useful CPU sensor."""
+    now = time.monotonic()
+    if _temperature_cache["checked"] and now - _temperature_cache["time"] < 5:
+        return _temperature_cache["value"]
+    _temperature_cache.update({"time": now, "checked": True})
     if platform.system() != "Windows":
         return None
     script = (
@@ -26,8 +34,11 @@ def _windows_cpu_temperature():
             values = [values]
         temperatures = [(float(value) / 10.0) - 273.15 for value in values]
         plausible = [value for value in temperatures if -10 <= value <= 120]
-        return round(max(plausible), 1) if plausible else None
+        value = round(max(plausible), 1) if plausible else None
+        _temperature_cache["value"] = value
+        return value
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        _temperature_cache["value"] = None
         return None
 
 
