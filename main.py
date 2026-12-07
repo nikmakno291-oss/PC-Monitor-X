@@ -183,7 +183,7 @@ class PCMonitor(QMainWindow):
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
         side.addWidget(self.status_label)
-        version = QLabel("VERSION 1.2.0  •  BUILD 003")
+        version = QLabel("VERSION 1.3.0  •  BUILD 004")
         version.setObjectName("muted")
         side.addWidget(version)
 
