@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView
+    QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView, QScrollArea
 )
 
 
@@ -152,13 +152,13 @@ class OptimizerPage(QWidget):
         body = QVBoxLayout(content)
         body.setSpacing(12)
         scroll.setWidget(content)
-        body.addWidget(scroll)
+        root.addWidget(scroll)
         title = QLabel("Оптимизация системы")
         title.setStyleSheet("color:#f1f6ff;font-size:26px;font-weight:750;")
         subtitle = QLabel("Безопасное обслуживание Windows: очистка, программы и крупные файлы.")
         subtitle.setObjectName("muted")
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        body.addWidget(title)
+        body.addWidget(subtitle)
 
         cleanup = QFrame()
         cleanup.setObjectName("panel")
@@ -168,7 +168,7 @@ class OptimizerPage(QWidget):
         self.clean_button = QPushButton("Очистить временные файлы")
         self.clean_button.clicked.connect(self.start_cleanup)
         cl.addWidget(self.clean_button)
-        root.addWidget(cleanup)
+        body.addWidget(cleanup)
 
         apps = QFrame()
         apps.setObjectName("panel")
@@ -192,7 +192,7 @@ class OptimizerPage(QWidget):
         self.apps_table.setSortingEnabled(True)
         self.apps_table.setMaximumHeight(230)
         al.addWidget(self.apps_table)
-        root.addWidget(apps)
+        body.addWidget(apps)
 
         large = QFrame()
         large.setObjectName("panel")
@@ -209,10 +209,10 @@ class OptimizerPage(QWidget):
         self.large_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.large_table.setMaximumHeight(190)
         ll.addWidget(self.large_table)
-        root.addWidget(large)
+        body.addWidget(large)
         self.status = QLabel("Готово. Сначала можно проверить список программ и крупных файлов.")
         self.status.setObjectName("muted")
-        root.addWidget(self.status)
+        body.addWidget(self.status)
         body.addStretch()
 
     def heading(self, text):
