@@ -148,6 +148,7 @@ class MetricCard(QFrame):
 
 class MetricsWorker(QThread):
     completed = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, tick, cached_disks, cached_gpu, previous_io, previous_io_time, parent=None):
         super().__init__(parent)
@@ -158,6 +159,10 @@ class MetricsWorker(QThread):
         self.previous_io_time = previous_io_time
 
     def run(self):
+        try:
+            self.collect()\n        except Exception as error:
+            self.failed.emit(str(error))
+\n    def collect(self):
         cpu = get_cpu_info()
         ram = get_ram_info()
         network = get_network_info()
@@ -229,7 +234,7 @@ class PCMonitor(QMainWindow):
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
         side.addWidget(self.status_label)
-        version = QLabel("VERSION 1.6.0  •  BUILD 007")
+        version = QLabel("VERSION 1.6.0  •  BUILD 008")
         version.setObjectName("muted")
         side.addWidget(version)
 
@@ -410,8 +415,13 @@ class PCMonitor(QMainWindow):
             self.previous_disk_io, self.previous_disk_io_time, self
         )
         self.metrics_worker.completed.connect(self.apply_metrics)
+        self.metrics_worker.failed.connect(self.metrics_failed)
         self.metrics_worker.finished.connect(self.metrics_worker_finished)
         self.metrics_worker.start()
+
+    def metrics_failed(self, error):
+        self.status_label.setText("●  ОШИБКА СБОРА ДАННЫХ")
+        self.network_total.setText("Не удалось получить показатели: " + error)
 
     def metrics_worker_finished(self):
         self.metrics_worker = None
