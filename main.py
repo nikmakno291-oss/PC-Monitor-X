@@ -19,6 +19,7 @@ from modules.gpu import get_gpu_info
 from modules.system import get_system_info
 from database.history import initialize, save_metrics, get_recent_metrics
 from modules.optimizer import OptimizerPage
+from modules.system_tools import SystemToolsPage
 
 
 APP_STYLE = """
@@ -183,12 +184,13 @@ class PCMonitor(QMainWindow):
         side.addWidget(self.nav_button("Диски", 1, "disks"))
         side.addWidget(self.nav_button("Система", 2, "system"))
         side.addWidget(self.nav_button("Оптимизация", 3, "optimizer"))
+        side.addWidget(self.nav_button("Инструменты", 4, "tools"))
         self.nav_buttons[0].setChecked(True)
         side.addStretch()
         self.status_label = QLabel("●  СИСТЕМА АКТИВНА")
         self.status_label.setStyleSheet("color:#5bd6a0;font-size:11px;font-weight:700;")
         side.addWidget(self.status_label)
-        version = QLabel("VERSION 1.5.0  •  BUILD 006")
+        version = QLabel("VERSION 1.6.0  •  BUILD 007")
         version.setObjectName("muted")
         side.addWidget(version)
 
@@ -197,6 +199,7 @@ class PCMonitor(QMainWindow):
         self.pages.addWidget(self.create_disks_page())
         self.pages.addWidget(self.create_system_page())
         self.pages.addWidget(OptimizerPage())
+        self.pages.addWidget(SystemToolsPage())
         outer.addWidget(sidebar)
         outer.addWidget(self.pages, 1)
 
