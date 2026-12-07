@@ -117,6 +117,8 @@ class PCMonitor(QMainWindow):
         self.tick = 0
         self.cpu_history, self.ram_history, self.disk_history = [], [], []
         self.last_disk_info = []
+        self.previous_disk_io = psutil.disk_io_counters()
+        self.previous_disk_io_time = datetime.now()
         initialize()
 
         root = QWidget()
@@ -218,9 +220,18 @@ class PCMonitor(QMainWindow):
         self.gpu_label.setObjectName("muted")
         self.cpu_label = QLabel("Процессор: определение…")
         self.cpu_label.setObjectName("muted")
+        self.cpu_temp_label = QLabel("Температура CPU: проверка датчика…")
+        self.cpu_temp_label.setObjectName("muted")
+        self.gpu_metrics_label = QLabel("GPU: проверка датчиков…")
+        self.gpu_metrics_label.setObjectName("muted")
+        self.disk_io_label = QLabel("Диски: ожидание данных о чтении/записи…")
+        self.disk_io_label.setObjectName("muted")
         hw_layout.addWidget(hw_title)
         hw_layout.addWidget(self.cpu_label)
+        hw_layout.addWidget(self.cpu_temp_label)
         hw_layout.addWidget(self.gpu_label)
+        hw_layout.addWidget(self.gpu_metrics_label)
+        hw_layout.addWidget(self.disk_io_label)
         layout.addWidget(hardware)
         layout.addStretch()
         return page
@@ -314,7 +325,37 @@ class PCMonitor(QMainWindow):
             self.network_value.setText(f"↓ {fmt_bytes(network['download'])}/s       ↑ {fmt_bytes(network['upload'])}/s")
             self.network_total.setText(f"Всего получено: {fmt_bytes(network['received_total'])}    •    Всего отправлено: {fmt_bytes(network['sent_total'])}")
             self.cpu_label.setText(f"Процессор: {system['processor']}")
-            self.gpu_label.setText(f"Видеокарта: {gpu['name']}  •  загрузка GPU: датчик пока не доступен")
+            self.gpu_label.setText(f"Видеокарта: {gpu['name']}")
+
+            cpu_temp = cpu.get("temperature")
+            self.cpu_temp_label.setText(
+                f"Температура CPU: {cpu_temp:.1f} °C" if cpu_temp is not None
+                else "Температура CPU: датчик недоступен в этой системе"
+            )
+            gpu_usage = gpu.get("usage")
+            gpu_temp = gpu.get("temperature")
+            gpu_parts = [
+                f"загрузка {gpu_usage:.1f}%" if gpu_usage is not None else "загрузка недоступна",
+                f"температура {gpu_temp:.1f} °C" if gpu_temp is not None else "температура недоступна",
+            ]
+            if gpu.get("memory_used") is not None and gpu.get("memory_total") is not None:
+                gpu_parts.append(f"память {gpu['memory_used']:.0f}/{gpu['memory_total']:.0f} MiB")
+            self.gpu_metrics_label.setText("GPU: " + "  •  ".join(gpu_parts))
+
+            current_io = psutil.disk_io_counters()
+            now = datetime.now()
+            elapsed = max((now - self.previous_disk_io_time).total_seconds(), 0.001)
+            if current_io and self.previous_disk_io:
+                read_rate = (current_io.read_bytes - self.previous_disk_io.read_bytes) / elapsed
+                write_rate = (current_io.write_bytes - self.previous_disk_io.write_bytes) / elapsed
+                self.disk_io_label.setText(
+                    f"Диски: чтение {fmt_bytes(max(0, read_rate))}/s  •  запись {fmt_bytes(max(0, write_rate))}/s"
+                )
+            else:
+                self.disk_io_label.setText("Диски: скорость чтения/записи недоступна")
+            self.previous_disk_io = current_io
+            self.previous_disk_io_time = now
+
             self.system_text.setText(
                 f"Имя компьютера: {system['computer']}\n\n"
                 f"Операционная система: {system['os']}\n\n"
